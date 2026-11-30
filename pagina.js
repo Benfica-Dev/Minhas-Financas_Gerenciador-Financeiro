@@ -1,4 +1,4 @@
-// pagina.js (Seu JS Central integrado ao Supabase)
+// pagina.js (JS Central integrado ao Supabase)
 
 import { supabase } from './supabase.js';
 import { verificarSessao, fazerLogin, cadastrarUsuario } from './auth.js';
@@ -8,24 +8,32 @@ import { calcularEExibirResumo } from './resumo.js';
 import { carregarMetas, adicionarMeta } from './metas.js';
 
 // Função auxiliar para atualizar o resumo buscando os dados atuais da nuvem
-async function atualizarResumoGeral() {
+async function atualizarResumoGeral(userId) {
+    let uid = userId;
+    if (!uid) {
+        const { data: { user } } = await supabase.auth.getUser();
+        uid = user?.id;
+    }
+    if (!uid) return;
+
     const { data: configData } = await supabase
         .from('configuracoes')
         .select('salario')
-        .eq('id', 1)
+        .eq('user_id', uid)
         .maybeSingle();
     const salario = configData ? (parseFloat(configData.salario) || 0) : 0;
 
     const { data: fixosData } = await supabase
         .from('gastos_fixos')
         .select('*')
-        .eq('id', 1)
+        .eq('user_id', uid)
         .maybeSingle();
     const dadosFixos = fixosData || {};
 
     const { data: diariosData } = await supabase
         .from('gastos_diarios')
-        .select('*');
+        .select('*')
+        .eq('user_id', uid);
     const listaDiarios = diariosData || [];
 
     calcularEExibirResumo(salario, dadosFixos, listaDiarios);
@@ -41,18 +49,15 @@ async function verificarEAplicarModoPro(userId) {
 
     if (perfil && perfil.is_pro === true) {
         console.log("Modo Pro ativado para este usuário!");
-        
-        // 1. Mostra todos os elementos que possuem a classe .recurso-pro (como o botão de imprimir)
+
         document.querySelectorAll('.recurso-pro').forEach(el => {
             el.classList.remove('escondido');
         });
 
-        // 2. Esconde o botão/link de "Virar Pro" já que o usuário já é Pro
         document.querySelectorAll('.btn-pro').forEach(el => {
             el.classList.add('escondido');
         });
 
-        // 3. Adiciona um selo visual PRO no título principal
         const tituloApp = document.querySelector('h1');
         if (tituloApp && !tituloApp.innerHTML.includes('PRO')) {
             tituloApp.innerHTML += " 🌟 <small style='color: gold;'>PRO</small>";
@@ -87,16 +92,34 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const telaLogin = document.getElementById('tela-login');
     const appPrincipal = document.getElementById('app-principal');
+    const inputSalario = document.getElementById('salario');
 
-    // 1. Verifica a sessão de login do Supabase
+    // 1. Verifica a sessão de login do Supabase e carrega os dados do usuário
     verificarSessao(async (usuarioLogado) => {
+        if (!usuarioLogado || !usuarioLogado.id) return;
+
         if (telaLogin) telaLogin.classList.add('escondido');
         if (appPrincipal) appPrincipal.classList.remove('escondido');
-        
-        // Verifica se o usuário é Pro assim que logar com sucesso
-        if (usuarioLogado && usuarioLogado.id) {
-            await verificarEAplicarModoPro(usuarioLogado.id);
+
+        await verificarEAplicarModoPro(usuarioLogado.id);
+
+        // Carrega o salário específico deste usuário
+        const { data: configSalva } = await supabase
+            .from('configuracoes')
+            .select('salario')
+            .eq('user_id', usuarioLogado.id)
+            .maybeSingle();
+
+        if (configSalva && inputSalario) {
+            inputSalario.value = configSalva.salario || '';
+        } else if (inputSalario) {
+            inputSalario.value = '';
         }
+
+        await carregarGastosFixos();
+        await carregarCategorias();
+        await carregarMetas();
+        await atualizarResumoGeral(usuarioLogado.id);
 
         window.mudarDeAba('tela-resumo');
     });
@@ -132,32 +155,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- LÓGICA DO SALÁRIO ---
-    const inputSalario = document.getElementById('salario');
-
-    const { data: configSalva } = await supabase
-        .from('configuracoes')
-        .select('salario')
-        .eq('id', 1)
-        .maybeSingle();
-
-    if (configSalva && inputSalario) {
-        inputSalario.value = configSalva.salario || '';
-    }
-
     if (inputSalario) {
         inputSalario.addEventListener('change', async (e) => {
-            const valorSalario = parseFloat(e.target.value) || 0;
-            await supabase
-                .from('configuracoes')
-                .upsert({ id: 1, salario: valorSalario });
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
 
-            await atualizarResumoGeral();
+            const valorSalario = parseFloat(e.target.value) || 0;
+
+            // Verifica se o usuário já tem uma linha em configuracoes
+            const { data: existente } = await supabase
+                .from('configuracoes')
+                .select('id')
+                .eq('user_id', user.id)
+                .maybeSingle();
+
+            if (existente) {
+                await supabase
+                    .from('configuracoes')
+                    .update({ salario: valorSalario })
+                    .eq('user_id', user.id);
+            } else {
+                await supabase
+                    .from('configuracoes')
+                    .insert([{ user_id: user.id, salario: valorSalario }]);
+            }
+
+            await atualizarResumoGeral(user.id);
         });
     }
 
     // --- LÓGICA DOS GASTOS FIXOS ---
-    await carregarGastosFixos();
-
     const formGastosFixos = document.getElementById('form-gastos-fixos');
     if (formGastosFixos) {
         formGastosFixos.addEventListener('submit', async (e) => {
@@ -167,8 +194,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- LÓGICA DOS GASTOS DIÁRIOS E CATEGORIAS ---
-    await carregarCategorias();
-
     const formCategoria = document.getElementById('category-form');
     if (formCategoria) {
         formCategoria.addEventListener('submit', async (e) => {
@@ -185,8 +210,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- LÓGICA DE METAS ---
-    await carregarMetas();
-
     const formMeta = document.getElementById('form-meta');
     if (formMeta) {
         formMeta.addEventListener('submit', async (e) => {
@@ -194,8 +217,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             await atualizarResumoGeral();
         });
     }
-
-    await atualizarResumoGeral();
 });
 
 // Função global para gerar a impressão do relatório
