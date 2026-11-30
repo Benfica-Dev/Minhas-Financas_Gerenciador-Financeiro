@@ -24,6 +24,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const descricaoEvento = document.getElementById("descricaoEvento");
     const corEvento = document.getElementById("corEvento");
     const tipoFinanceiro = document.getElementById("tipoFinanceiro");
+    const valorEvento = document.getElementById("valorEvento");
 
     /*DATA ATUAL E EDIÇÃO*/
     let dataAtual = new Date();
@@ -40,10 +41,16 @@ document.addEventListener("DOMContentLoaded", function () {
         return `${ano}-${mes}-${dia}`;
     }
 
-    /*BUSCAR EVENTOS DO SUPABASE*/
+    /*BUSCAR EVENTOS DO SUPABASE DO USUÁRIO LOGADO*/
     async function carregarEventosDoBanco() {
-        const { data, error } = await supabase.from('eventos').select('*');
-        
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { data, error } = await supabase
+            .from('eventos')
+            .select('*')
+            .eq('user_id', user.id);
+
         if (error) {
             console.error("Erro ao carregar eventos do Supabase:", error.message);
             return;
@@ -67,6 +74,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (descricaoEvento) descricaoEvento.value = "";
         if (corEvento) corEvento.value = "verde";
         if (tipoFinanceiro) tipoFinanceiro.value = "normal";
+        if (valorEvento) valorEvento.value = "";
 
         if (excluirEvento) excluirEvento.style.display = "none";
     }
@@ -84,6 +92,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (descricaoEvento) descricaoEvento.value = evento.descricao || "";
         if (corEvento) corEvento.value = evento.cor || "verde";
         if (tipoFinanceiro) tipoFinanceiro.value = evento.tipo_financeiro || "normal";
+        if (valorEvento) valorEvento.value = evento.valor || "";
 
         if (excluirEvento) excluirEvento.style.display = "inline-block";
     }
@@ -195,6 +204,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const descricao = descricaoEvento ? descricaoEvento.value.trim() : "";
             const cor = corEvento ? corEvento.value : "verde";
             const tipo = tipoFinanceiro ? tipoFinanceiro.value : "normal";
+            const valor = valorEvento ? parseFloat(valorEvento.value) || 0 : 0;
 
             if (!titulo) {
                 alert("Digite um título para o lembrete.");
@@ -206,8 +216,13 @@ document.addEventListener("DOMContentLoaded", function () {
                 return;
             }
 
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                alert("Você precisa estar logado para salvar lembretes.");
+                return;
+            }
+
             if (eventoEditando !== null) {
-                // Atualiza no Supabase
                 const { error } = await supabase
                     .from('eventos')
                     .update({
@@ -217,26 +232,29 @@ document.addEventListener("DOMContentLoaded", function () {
                         fim: fim,
                         descricao: descricao,
                         cor: cor,
-                        tipo_financeiro: tipo
+                        tipo_financeiro: tipo,
+                        valor: valor
                     })
-                    .eq('id', eventoEditando);
+                    .eq('id', eventoEditando)
+                    .eq('user_id', user.id);
 
                 if (error) {
                     alert("Erro ao atualizar: " + error.message);
                     return;
                 }
             } else {
-                // Insere novo no Supabase
                 const { error } = await supabase
                     .from('eventos')
                     .insert([{
+                        user_id: user.id,
                         titulo: titulo,
                         data: data,
                         inicio: inicio,
                         fim: fim,
                         descricao: descricao,
                         cor: cor,
-                        tipo_financeiro: tipo
+                        tipo_financeiro: tipo,
+                        valor: valor
                     }]);
 
                 if (error) {
@@ -257,10 +275,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (!confirm("Deseja realmente excluir este lembrete?")) return;
 
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
             const { error } = await supabase
                 .from('eventos')
                 .delete()
-                .eq('id', eventoEditando);
+                .eq('id', eventoEditando)
+                .eq('user_id', user.id);
 
             if (error) {
                 alert("Erro ao excluir: " + error.message);
