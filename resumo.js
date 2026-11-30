@@ -1,28 +1,36 @@
 // resumo.js
 
 export function calcularEExibirResumo(salario, dadosFixos, listaDiarios) {
-    // 1. Garante a leitura do total dos gastos fixos
-    // (Aceita tanto se dadosFixos for um objeto com a propriedade .total quanto um objeto somado)
+    const salarioNum = parseFloat(salario) || 0;
+    const fixosObj = dadosFixos || {};
+    const diariosArr = Array.isArray(listaDiarios) ? listaDiarios : [];
+
+    // 1. Garante a leitura do total dos gastos fixos somando apenas os campos do formulário
     let totalFixos = 0;
-    if (typeof dadosFixos.total === 'number') {
-        totalFixos = dadosFixos.total;
+    if (typeof fixosObj.total === 'number' && !Number.isNaN(fixosObj.total)) {
+        totalFixos = fixosObj.total;
+    } else if (fixosObj.total !== undefined && fixosObj.total !== null && !Number.isNaN(parseFloat(fixosObj.total))) {
+        totalFixos = parseFloat(fixosObj.total);
     } else {
-        totalFixos = Object.values(dadosFixos).reduce((acc, val) => acc + (parseFloat(val) || 0), 0);
+        const camposFixos = ['luz', 'agua', 'internet', 'mercado'];
+        totalFixos = camposFixos.reduce((acc, campo) => {
+            return acc + (parseFloat(fixosObj[campo]) || 0);
+        }, 0);
     }
 
     // 2. Calcula o total dos gastos diários
-    const totalDiarios = listaDiarios.reduce((acc, gasto) => {
+    const totalDiarios = diariosArr.reduce((acc, gasto) => {
         return acc + (parseFloat(gasto.valor) || 0);
     }, 0);
 
     // 3. Faz os cálculos das sobras
-    const sobraAposFixos = salario - totalFixos;
-    const saldoFinal = salario - totalFixos - totalDiarios;
+    const sobraAposFixos = salarioNum - totalFixos;
+    const saldoFinal = salarioNum - totalFixos - totalDiarios;
 
-    // 4. Descobre qual categoria teve o MAIOR gasto 
+    // 4. Descobre qual categoria teve o MAIOR gasto
     const gastosPorCategoria = {};
 
-    listaDiarios.forEach(gasto => {
+    diariosArr.forEach(gasto => {
         const cat = gasto.categoria || 'Outros';
         const val = parseFloat(gasto.valor) || 0;
 
@@ -66,17 +74,15 @@ function desenharGrafico(totalFixos, totalDiarios, saldoFinal) {
 
     const ctx = canvas.getContext('2d');
 
-    // Se já existir um gráfico criado, destrói o anterior para evitar sobreposição
     if (window.meuGrafico) {
         window.meuGrafico.destroy();
     }
 
-    // Lê o tipo de gráfico escolhido pelo usuário no <select id="tipo-grafico"> do topo
     const selectTipoGrafico = document.getElementById('tipo-grafico');
     const tipoGraficoDesejado = selectTipoGrafico ? selectTipoGrafico.value : 'doughnut';
 
     window.meuGrafico = new Chart(ctx, {
-        type: tipoGraficoDesejado, // 'doughnut', 'pie', 'bar', 'line'
+        type: tipoGraficoDesejado,
         data: {
             labels: ['Gastos Fixos', 'Gastos Diários', 'Saldo Restante'],
             datasets: [{
@@ -84,7 +90,7 @@ function desenharGrafico(totalFixos, totalDiarios, saldoFinal) {
                 data: [totalFixos, totalDiarios, saldoFinal],
                 backgroundColor: ['#ff6384', '#ffce56', '#36a2eb'],
                 borderColor: '#36a2eb',
-                tension: 0.1, // Suaviza a linha caso o tipo seja 'line'
+                tension: 0.1,
                 borderWidth: 1
             }]
         },
