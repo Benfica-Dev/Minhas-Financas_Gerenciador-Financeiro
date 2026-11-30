@@ -1,14 +1,18 @@
 // metas.js
 import { supabase } from './supabase.js';
 
-// Carregar e exibir metas do Supabase
+// Carregar e exibir metas do Supabase do usuário logado
 export async function carregarMetas() {
     const containerMetas = document.getElementById('lista-metas');
     if (!containerMetas) return;
 
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
     const { data: metas, error } = await supabase
         .from('metas')
-        .select('*');
+        .select('*')
+        .eq('user_id', user.id);
 
     if (error) {
         console.error("Erro ao carregar metas:", error.message);
@@ -50,7 +54,7 @@ export async function carregarMetas() {
     conectarEventosCards();
 }
 
-// Adicionar nova meta no Supabase
+// Adicionar nova meta no Supabase vinculada ao usuário logado
 export async function adicionarMeta(event) {
     if (event) event.preventDefault();
 
@@ -62,9 +66,20 @@ export async function adicionarMeta(event) {
 
     if (!nome || objetivo <= 0) return;
 
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+        alert('Você precisa estar logado para criar uma meta!');
+        return;
+    }
+
     const { error } = await supabase
         .from('metas')
-        .insert([{ nome, objetivo, guardado: 0 }]);
+        .insert([{
+            user_id: user.id,
+            nome,
+            objetivo,
+            guardado: 0
+        }]);
 
     if (error) {
         alert('Erro ao criar meta: ' + error.message);
@@ -87,14 +102,18 @@ export function conectarEventosCards() {
             const valorParaGuardar = parseFloat(inputValor ? inputValor.value : 0) || 0;
 
             if (valorParaGuardar > 0) {
-                // 1. Busca o valor guardado atual da meta no Supabase
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return;
+
+                // 1. Busca o valor guardado atual da meta do usuário no Supabase
                 const { data: metaAtual, error: erroBusca } = await supabase
                     .from('metas')
                     .select('guardado')
                     .eq('id', id)
-                    .single();
+                    .eq('user_id', user.id)
+                    .maybeSingle();
 
-                if (erroBusca) {
+                if (erroBusca || !metaAtual) {
                     alert('Erro ao localizar meta.');
                     return;
                 }
@@ -105,7 +124,8 @@ export function conectarEventosCards() {
                 const { error: erroUpdate } = await supabase
                     .from('metas')
                     .update({ guardado: novoTotalGuardado })
-                    .eq('id', id);
+                    .eq('id', id)
+                    .eq('user_id', user.id);
 
                 if (erroUpdate) {
                     alert('Erro ao atualizar valor guardado: ' + erroUpdate.message);
@@ -124,10 +144,14 @@ export function conectarEventosCards() {
 
             if (!confirm("Deseja realmente excluir esta meta?")) return;
 
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
             const { error } = await supabase
                 .from('metas')
                 .delete()
-                .eq('id', id);
+                .eq('id', id)
+                .eq('user_id', user.id);
 
             if (error) {
                 alert('Erro ao excluir meta: ' + error.message);
