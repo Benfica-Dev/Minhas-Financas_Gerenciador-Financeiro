@@ -6,9 +6,13 @@ export async function carregarCategorias() {
     const selectCategorias = document.getElementById('gasto-type');
     if (!selectCategorias) return;
 
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
     const { data: categoriasSalvas, error } = await supabase
         .from('categorias')
-        .select('*');
+        .select('*')
+        .eq('user_id', user.id);
 
     if (error) {
         console.error("Erro ao carregar categorias:", error.message);
@@ -18,7 +22,7 @@ export async function carregarCategorias() {
     selectCategorias.innerHTML = '<option value="" disabled selected>-- Selecione uma categoria --</option>';
 
     // Adiciona no menu as categorias vindas da nuvem
-    categoriasSalvas.forEach(cat => {
+    (categoriasSalvas || []).forEach(cat => {
         const option = document.createElement('option');
         option.value = cat.nome;
         option.textContent = cat.nome;
@@ -36,22 +40,32 @@ export async function adicionarCategoria(event) {
     const nomeCategoria = inputNovaCategoria.value.trim();
     if (!nomeCategoria) return;
 
-    // Verifica se já existe no banco
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+        alert('Você precisa estar logado para criar uma categoria!');
+        return;
+    }
+
+    // Verifica se já existe categoria com esse nome para este usuário
     const { data: existente } = await supabase
         .from('categorias')
-        .select('*')
+        .select('id')
         .eq('nome', nomeCategoria)
-        .single();
+        .eq('user_id', user.id)
+        .maybeSingle();
 
     if (existente) {
         alert('Você já criou uma categoria com esse nome!');
         return;
     }
 
-    // Insere no Supabase
+    // Insere no Supabase vinculando ao usuário logado
     const { error } = await supabase
         .from('categorias')
-        .insert([{ nome: nomeCategoria }]);
+        .insert([{
+            nome: nomeCategoria,
+            user_id: user.id
+        }]);
 
     if (error) {
         alert('Erro ao criar categoria: ' + error.message);
@@ -85,7 +99,14 @@ export async function adicionarGastoDiario(event) {
         return;
     }
 
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+        alert('Você precisa estar logado para registrar um gasto!');
+        return;
+    }
+
     const novoGasto = {
+        user_id: user.id,
         nome,
         valor,
         categoria,
