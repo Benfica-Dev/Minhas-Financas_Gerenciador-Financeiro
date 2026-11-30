@@ -5,6 +5,12 @@ import { supabase } from './supabase.js';
 export async function salvarGastosFixos(event, salvarCallback) {
     if (event) event.preventDefault(); // Impede a página de recarregar
 
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+        alert('Você precisa estar logado para salvar os gastos fixos!');
+        return;
+    }
+
     // Captura os elementos de forma segura
     const elLuz = document.getElementById('gasto-luz');
     const elAgua = document.getElementById('gasto-agua');
@@ -18,9 +24,7 @@ export async function salvarGastosFixos(event, salvarCallback) {
     const mercado = elMercado ? (parseFloat(elMercado.value) || 0) : 0;
     const total = luz + agua + internet + mercado;
 
-    // Cria o objeto com os dados
-    const gastosFixos = {
-        id: 1, // Mantém sempre no ID 1 para atualizar os gastos fixos em vez de duplicar linhas
+    const dadosFixos = {
         luz,
         agua,
         internet,
@@ -28,32 +32,57 @@ export async function salvarGastosFixos(event, salvarCallback) {
         total
     };
 
-    // Usa .upsert() para atualizar se o id 1 já existir, ou criar se for a primeira vez
-    const { error } = await supabase
+    // Verifica se este usuário já possui um registro de gastos fixos
+    const { data: existente, error: erroBusca } = await supabase
         .from('gastos_fixos')
-        .upsert(gastosFixos);
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle();
 
-    if (error) {
-        console.error('Erro ao salvar no Supabase:', error.message);
+    if (erroBusca) {
+        console.error('Erro ao consultar gastos fixos:', erroBusca.message);
+        alert('Erro ao verificar gastos fixos na nuvem.');
+        return;
+    }
+
+    let erroSalvar = null;
+
+    if (existente) {
+        const { error } = await supabase
+            .from('gastos_fixos')
+            .update(dadosFixos)
+            .eq('user_id', user.id);
+        erroSalvar = error;
+    } else {
+        const { error } = await supabase
+            .from('gastos_fixos')
+            .insert([{ ...dadosFixos, user_id: user.id }]);
+        erroSalvar = error;
+    }
+
+    if (erroSalvar) {
+        console.error('Erro ao salvar no Supabase:', erroSalvar.message);
         alert('Erro ao salvar os gastos fixos na nuvem.');
         return;
     }
 
-    // Mantém o seu callback funcionando caso seu arquivo principal use ele para atualizar gráficos ou tela
     if (salvarCallback) {
-        salvarCallback('gastosFixos', gastosFixos);
+        salvarCallback('gastosFixos', { ...dadosFixos, user_id: user.id });
     }
 
     alert('Gastos fixos salvos na nuvem com sucesso!');
 }
 
-// Função para carregar os gastos salvos quando abrir a página (Corrigido com maybeSingle)
+// Função para carregar os gastos salvos do usuário quando abrir a página
 export async function carregarGastosFixos() {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+
     const { data, error } = await supabase
         .from('gastos_fixos')
         .select('*')
-        .eq('id', 1)
-        .maybeSingle(); // <-- Alterado de .single() para .maybeSingle() para evitar erro 406
+        .eq('user_id', user.id)
+        .maybeSingle();
 
     if (error || !data) return null;
 
