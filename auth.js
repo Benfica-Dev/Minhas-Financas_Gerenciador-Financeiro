@@ -36,11 +36,17 @@ export async function cadastrarUsuario(email, senha) {
 export async function verificarSessao(aoLogarCallback) {
     const { data: { session } } = await supabase.auth.getSession();
 
-    if (session) {
+    if (session?.user) {
         aoLogarCallback(session.user);
     } else {
         document.getElementById('tela-login')?.classList.remove('escondido');
     }
+
+    supabase.auth.onAuthStateChange((_event, novaSessao) => {
+        if (novaSessao?.user) {
+            aoLogarCallback(novaSessao.user);
+        }
+    });
 }
 
 export async function fazerLogout() {
