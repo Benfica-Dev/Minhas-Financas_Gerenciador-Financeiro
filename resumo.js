@@ -1,11 +1,27 @@
 // resumo.js
 
-export function calcularEExibirResumo(salario, dadosFixos, listaDiarios) {
-    const salarioNum = parseFloat(salario) || 0;
+export function calcularEExibirResumo(listaEntradas, dadosFixos, listaDiarios) {
+    const entradasArr = Array.isArray(listaEntradas) ? listaEntradas : [];
     const fixosObj = dadosFixos || {};
     const diariosArr = Array.isArray(listaDiarios) ? listaDiarios : [];
 
-    // 1. Garante a leitura do total dos gastos fixos somando apenas os campos do formulário
+    // 1. Calcula o total das entradas e descobre a maior fonte de renda
+    const totalEntradas = entradasArr.reduce((acc, item) => {
+        return acc + (parseFloat(item.valor) || 0);
+    }, 0);
+
+    let maiorEntrada = "Nenhuma entrada registrada";
+    let valorMaiorEntrada = 0;
+
+    entradasArr.forEach(item => {
+        const val = parseFloat(item.valor) || 0;
+        if (val > valorMaiorEntrada) {
+            valorMaiorEntrada = val;
+            maiorEntrada = `${item.descricao} (R$ ${val.toFixed(2)})`;
+        }
+    });
+
+    // 2. Garante a leitura do total dos gastos fixos
     let totalFixos = 0;
     if (typeof fixosObj.total === 'number' && !Number.isNaN(fixosObj.total)) {
         totalFixos = fixosObj.total;
@@ -18,16 +34,16 @@ export function calcularEExibirResumo(salario, dadosFixos, listaDiarios) {
         }, 0);
     }
 
-    // 2. Calcula o total dos gastos diários
+    // 3. Calcula o total dos gastos diários
     const totalDiarios = diariosArr.reduce((acc, gasto) => {
         return acc + (parseFloat(gasto.valor) || 0);
     }, 0);
 
-    // 3. Faz os cálculos das sobras
-    const sobraAposFixos = salarioNum - totalFixos;
-    const saldoFinal = salarioNum - totalFixos - totalDiarios;
+    // 4. Calcula as sobras com base no total de entradas
+    const sobraAposFixos = totalEntradas - totalFixos;
+    const saldoFinal = totalEntradas - totalFixos - totalDiarios;
 
-    // 4. Descobre qual categoria teve o MAIOR gasto
+    // 5. Descobre qual categoria teve o MAIOR gasto diário
     const gastosPorCategoria = {};
 
     diariosArr.forEach(gasto => {
@@ -50,20 +66,24 @@ export function calcularEExibirResumo(salario, dadosFixos, listaDiarios) {
         }
     }
 
-    // 5. Atualiza os elementos na tela (HTML)
+    // 6. Atualiza os elementos na tela (HTML)
+    const elResumoEntradas = document.getElementById('resumo-total-entradas');
+    const elMaiorEntrada = document.getElementById('maior-entrada');
     const elTotalFixos = document.getElementById('total-fixos');
     const elSobraFixos = document.getElementById('sobra-apos-fixos');
     const elTotalDiarios = document.getElementById('total-diarios');
     const elSaldoFinal = document.getElementById('saldo-final');
     const elMaiorCategoria = document.getElementById('maior-categoria');
 
+    if (elResumoEntradas) elResumoEntradas.textContent = `R$ ${totalEntradas.toFixed(2)}`;
+    if (elMaiorEntrada) elMaiorEntrada.textContent = maiorEntrada;
     if (elTotalFixos) elTotalFixos.textContent = `R$ ${totalFixos.toFixed(2)}`;
     if (elSobraFixos) elSobraFixos.textContent = `R$ ${sobraAposFixos.toFixed(2)}`;
     if (elTotalDiarios) elTotalDiarios.textContent = `R$ ${totalDiarios.toFixed(2)}`;
     if (elSaldoFinal) elSaldoFinal.textContent = `R$ ${saldoFinal.toFixed(2)}`;
     if (elMaiorCategoria) elMaiorCategoria.textContent = maiorCategoria;
 
-    // 6. Desenha o gráfico passando os valores e considerando o tipo selecionado no topo
+    // 7. Desenha o gráfico
     desenharGrafico(totalFixos, totalDiarios, saldoFinal > 0 ? saldoFinal : 0);
 }
 
