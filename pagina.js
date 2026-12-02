@@ -6,6 +6,7 @@ import { salvarGastosFixos, carregarGastosFixos } from './gastosf.js';
 import { carregarCategorias, adicionarCategoria, adicionarGastoDiario } from './gastosd.js';
 import { calcularEExibirResumo } from './resumo.js';
 import { carregarMetas, adicionarMeta } from './metas.js';
+import { carregarEntradas, adicionarEntrada } from './entradas.js';
 
 // Função auxiliar para atualizar o resumo buscando os dados atuais da nuvem
 async function atualizarResumoGeral(userId) {
